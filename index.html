@@ -1612,6 +1612,25 @@
       showToast("Настройки сохранены");
     }
 
+    function canUseSendData() {
+      return Boolean(tg && tg.sendData && !tg.initDataUnsafe?.user?.id && tg.platform && tg.platform !== 'unknown');
+    }
+
+    function sendToBot(payload, onMenuButtonFallback) {
+      if (canUseSendData()) {
+        try {
+          tg.sendData(JSON.stringify(payload));
+          return true;
+        } catch (e) {}
+      }
+      if (typeof onMenuButtonFallback === 'function') {
+        onMenuButtonFallback();
+      } else {
+        showToast("Откройте через нижнюю кнопку «⚡ SHMOTZEMA • Private Client»");
+      }
+      return false;
+    }
+
     function applyFiltersToBot() {
       if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
       saveState();
@@ -1625,15 +1644,7 @@
         brands: brandsArray.length === ALL_BRANDS.length ? [] : (brandsArray.length === 0 ? ["__NONE__"] : brandsArray),
         sizes: sizesArray
       };
-      if (tg && tg.sendData) {
-        try {
-          tg.sendData(JSON.stringify(payload));
-        } catch (e) {
-          showToast("Для синхронизации откройте через нижнюю кнопку чата");
-        }
-      } else {
-        showToast("Настройки сохранены");
-      }
+      sendToBot(payload);
     }
 
     function renderFeedCards(mode = 'all') {
@@ -1760,16 +1771,7 @@
     function triggerAdminAction(action, payload) {
       if (!isAuthorizedAdmin) return;
       if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-      const data = { action, ...payload };
-      if (tg && tg.sendData) {
-        try {
-          tg.sendData(JSON.stringify(data));
-        } catch (e) {
-          showToast("Для отправки откройте через нижнюю кнопку чата");
-        }
-      } else {
-        showToast("Команда отправлена боту");
-      }
+      sendToBot({ action, ...payload });
     }
 
     // --- Wishlist ---
@@ -1890,16 +1892,15 @@
         return;
       }
       if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-      if (tg && tg.sendData) {
-        try {
-          tg.sendData(JSON.stringify({ action: 'suggest_feature', text: text }));
-        } catch (e) {
-          showToast("Для отправки откройте через нижнюю кнопку чата");
-        }
-      } else {
-        showToast("Идея сохранена");
-      }
       input.value = '';
+      sendToBot({ action: 'suggest_feature', text: text }, () => {
+        if (tg && tg.openTelegramLink) {
+          tg.openTelegramLink(`https://t.me/Shmotzema_bot?text=${encodeURIComponent('/idea ' + text)}`);
+          if (tg.close) tg.close();
+        } else {
+          showToast("Откройте через нижнюю кнопку чата для отправки");
+        }
+      });
     }
 
     function adminSubmitAddBrand() {
