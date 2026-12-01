@@ -810,6 +810,21 @@
         <div id="adminWishlistContainer" class="space-y-1.5"></div>
       </div>
 
+      <!-- 4.5. Feature Suggestions (Creator Only) -->
+      <div class="p-4 rounded-2xl terminal-card space-y-3">
+        <div class="flex items-center justify-between border-b border-[#22222A] pb-2">
+          <div class="flex items-center gap-2">
+            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+            <span class="text-xs font-semibold text-zinc-200">Идеи функций от пользователей</span>
+          </div>
+          <button onclick="loadAdminFeed(true)" class="text-[10px] font-medium text-zinc-400 hover:text-white transition-colors">Обновить</button>
+        </div>
+
+        <div id="adminFeaturesContainer" class="space-y-2">
+          <div class="text-[11px] text-zinc-500">Загрузка идей...</div>
+        </div>
+      </div>
+
       <!-- 5. CRM Subscribers -->
       <div class="p-4 rounded-2xl terminal-card space-y-3">
         <div class="flex items-center justify-between">
@@ -1257,6 +1272,126 @@
       renderDropTicker(LIVE_ITEMS);
     }
 
+    const ADMIN_GIST_STORAGE_KEY = 'sz_admin_gist_id_v1';
+    const ADMIN_FEED_CACHE_KEY = 'sz_admin_feed_cache_v1';
+    let adminFeatureIdeas = [];
+
+    function getAdminGistIdFromUrlOrStorage() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const fromUrl = (params.get('agist') || '').trim();
+        if (fromUrl) {
+          localStorage.setItem(ADMIN_GIST_STORAGE_KEY, fromUrl);
+          return fromUrl;
+        }
+        return (localStorage.getItem(ADMIN_GIST_STORAGE_KEY) || '').trim();
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function renderAdminFeatures() {
+      if (!isAuthorizedAdmin) return;
+      const container = document.getElementById('adminFeaturesContainer');
+      if (!container) return;
+
+      if (!adminFeatureIdeas || adminFeatureIdeas.length === 0) {
+        container.innerHTML = `<div class="text-[11px] text-zinc-500">Пока нет предложенных идей.</div>`;
+        return;
+      }
+
+      container.innerHTML = adminFeatureIdeas.map(item => {
+        const fid = Number(item.id) || 0;
+        const title = escapeHtml(item.title || '');
+        const author = escapeHtml(String(item.suggested_by || '—'));
+        const dt = escapeHtml(String(item.created_at || '').slice(0, 16));
+        return `
+          <div class="flex items-start justify-between gap-2.5 p-2.5 rounded-xl bg-[#0B0B0D] border border-[#22222A]">
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex items-center gap-2 text-[10px] font-num text-zinc-500">
+                <span class="text-rose-400 font-semibold">#${fid}</span>
+                <span>ID: ${author}</span>
+                ${dt ? `<span>• ${dt}</span>` : ''}
+              </div>
+              <div class="text-xs text-zinc-200 leading-snug break-words">${title}</div>
+            </div>
+            <button onclick="deleteAdminFeature(${fid})" title="Удалить идею" class="shrink-0 p-1.5 rounded-lg border border-[#272730] text-zinc-400 hover:text-rose-400 hover:border-rose-500/40 transition-colors">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function loadAdminFeed(force = false) {
+      if (!isAuthorizedAdmin) return;
+      const container = document.getElementById('adminFeaturesContainer');
+      const agistId = getAdminGistIdFromUrlOrStorage();
+      if (!agistId) {
+        if (container) {
+          container.innerHTML = `<div class="text-[11px] text-zinc-500">Нет ID приватного фида. Откройте Mini App через /start.</div>`;
+        }
+        return;
+      }
+
+      if (!force) {
+        try {
+          const cachedRaw = sessionStorage.getItem(ADMIN_FEED_CACHE_KEY);
+          if (cachedRaw) {
+            const cached = JSON.parse(cachedRaw);
+            if (cached && cached.data && (Date.now() - cached.ts < 120000)) {
+              adminFeatureIdeas = Array.isArray(cached.data.features) ? cached.data.features : (Array.isArray(cached.data.feature_suggestions) ? cached.data.feature_suggestions : []);
+              renderAdminFeatures();
+              return;
+            }
+          }
+        } catch (e) {}
+      }
+
+      try {
+        const resp = await fetch(`https://api.github.com/gists/${encodeURIComponent(agistId)}`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const gistJson = await resp.json();
+        const fileObj = gistJson?.files?.['admin_data.json'];
+        if (fileObj && fileObj.content) {
+          const parsed = JSON.parse(fileObj.content);
+          try {
+            sessionStorage.setItem(ADMIN_FEED_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: parsed }));
+          } catch (e) {}
+          adminFeatureIdeas = Array.isArray(parsed.features) ? parsed.features : (Array.isArray(parsed.feature_suggestions) ? parsed.feature_suggestions : []);
+          renderAdminFeatures();
+          return;
+        }
+      } catch (e) {
+        console.warn("Admin Gist fetch error:", e);
+        if (container) {
+          container.innerHTML = `<div class="text-[11px] text-zinc-500">Не удалось загрузить идеи.</div>`;
+        }
+      }
+    }
+
+    function deleteAdminFeature(fid) {
+      if (!isAuthorizedAdmin) return;
+      const idNum = Number(fid);
+      if (!idNum) return;
+
+      adminFeatureIdeas = adminFeatureIdeas.filter(item => Number(item.id) !== idNum);
+      try {
+        sessionStorage.removeItem(ADMIN_FEED_CACHE_KEY);
+      } catch (e) {}
+      renderAdminFeatures();
+
+      sendToBot({ action: 'delete_feature', id: idNum }, () => {
+        const cmdUrl = `https://t.me/Shmotzema_bot?text=${encodeURIComponent('/del_idea ' + idNum)}`;
+        if (tg && typeof tg.openTelegramLink === 'function') {
+          tg.openTelegramLink(cmdUrl);
+        } else {
+          window.open(cmdUrl, '_blank');
+        }
+      });
+      showToast(`Удаление идеи #${idNum}...`);
+    }
+
     document.addEventListener('DOMContentLoaded', async () => {
       loadState();
 
@@ -1272,6 +1407,7 @@
           mainNav.classList.add('grid-cols-4');
         }
         if (conciergeTab) conciergeTab.classList.remove('hidden');
+        loadAdminFeed();
       } else {
         document.documentElement.style.setProperty('--tab-cols', '3');
         if (conciergeTab) conciergeTab.remove();
