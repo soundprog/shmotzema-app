@@ -517,7 +517,7 @@
         <div class="pt-2 border-t border-[#22222A] flex gap-2">
           <input type="text" id="userFeatureSuggestInput" placeholder="Идея новой функции для бота..." class="flex-1 px-3 py-2 text-xs rounded-xl bg-[#09090B] border border-[#22222A] focus:outline-none focus:border-rose-500/60 text-zinc-100 placeholder-zinc-600 transition-colors">
           <button onclick="submitUserFeatureSuggestion()" class="spring-pill px-3 py-2 rounded-xl text-[11px] font-medium bg-[#16161B] hover:bg-zinc-800 text-zinc-300 border border-[#22222A] whitespace-nowrap">
-            Отправить
+            Отправить ↗
           </button>
         </div>
       </div>
@@ -1890,7 +1890,15 @@
         return;
       }
       if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-      showToast("Спасибо, идея сохранена");
+      if (tg && tg.sendData) {
+        try {
+          tg.sendData(JSON.stringify({ action: 'suggest_feature', text: text }));
+        } catch (e) {
+          showToast("Для отправки откройте через нижнюю кнопку чата");
+        }
+      } else {
+        showToast("Идея сохранена");
+      }
       input.value = '';
     }
 
