@@ -832,46 +832,8 @@
           <span class="text-[9px] font-num text-zinc-500">CRM</span>
         </div>
 
-        <div class="p-3 rounded-xl bg-[#09090B] border border-[#22222A] space-y-2">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <div class="w-6 h-6 rounded-full bg-rose-500/15 border border-rose-500/35 text-rose-300 font-display text-[9px] flex items-center justify-center font-bold">
-                A
-              </div>
-              <div>
-                <div class="font-num text-xs font-semibold text-zinc-200">6004332597</div>
-                <div class="text-[9px] text-zinc-500">Создатель</div>
-              </div>
-            </div>
-            <span class="px-2 py-0.5 rounded text-[9px] font-num uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              Active
-            </span>
-          </div>
-
-          <button onclick="triggerAdminAction('toggle_pause', {chat_id: 6004332597})" class="w-full py-1.5 rounded-lg text-[10px] font-num uppercase bg-[#16161B] hover:bg-zinc-800 text-zinc-300 border border-[#22222A] transition-colors">
-            Поставить на паузу
-          </button>
-        </div>
-
-        <div class="p-3 rounded-xl bg-[#09090B] border border-[#22222A] space-y-2">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <div class="w-6 h-6 rounded-full bg-[#16161B] border border-[#22222A] text-zinc-400 font-display text-[9px] flex items-center justify-center font-bold">
-                M
-              </div>
-              <div>
-                <div class="font-num text-xs font-semibold text-zinc-200">1640182648</div>
-                <div class="text-[9px] text-zinc-500">Приватный участник</div>
-              </div>
-            </div>
-            <span class="px-2 py-0.5 rounded text-[9px] font-num uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              Active
-            </span>
-          </div>
-
-          <button onclick="triggerAdminAction('toggle_pause', {chat_id: 1640182648})" class="w-full py-1.5 rounded-lg text-[10px] font-num uppercase bg-[#16161B] hover:bg-zinc-800 text-zinc-300 border border-[#22222A] transition-colors">
-            Поставить на паузу
-          </button>
+        <div id="adminSubscribersContainer" class="space-y-2">
+          <div class="text-[11px] text-zinc-500">Загрузка подписчиков...</div>
         </div>
       </div>
 
@@ -951,8 +913,23 @@
     const ALL_BRANDS = [];
     Object.values(BRANDS_DATA).forEach(list => ALL_BRANDS.push(...list));
 
+    // Базовый порядок брендов = порядок в vinted_bot.BRANDS_BY_CATEGORY (82 шт.).
+    // Используется для компактного битового кодирования фильтров в deep-link команды.
+    const BASE_BRANDS = ALL_BRANDS.slice();
+
     const CLOTHES_SIZES = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL"];
     const SHOES_SIZES = ["37", "38", "39", "40", "41", "42", "43", "44", "45", "46"];
+    const PAYLOAD_SIZES = CLOTHES_SIZES.concat(SHOES_SIZES);
+
+    const BOT_USERNAME = "Shmotzema_bot";
+    const BRAND_CATEGORIES = [
+      "Люкс (Luxury)",
+      "Премиум (Contemporary)",
+      "Стритвир и аутдор",
+      "Локал-бренды",
+      "Архив и винтаж",
+      "Кастомные"
+    ];
 
     const DEMO_ITEMS = [
       {
@@ -1275,6 +1252,7 @@
     const ADMIN_GIST_STORAGE_KEY = 'sz_admin_gist_id_v1';
     const ADMIN_FEED_CACHE_KEY = 'sz_admin_feed_cache_v1';
     let adminFeatureIdeas = [];
+    let adminSubscribers = [];
 
     function getAdminGistIdFromUrlOrStorage() {
       try {
@@ -1323,6 +1301,47 @@
       }).join('');
     }
 
+    function renderAdminSubscribers() {
+      if (!isAuthorizedAdmin) return;
+      const container = document.getElementById('adminSubscribersContainer');
+      if (!container) return;
+
+      if (!adminSubscribers || adminSubscribers.length === 0) {
+        container.innerHTML = `<div class="text-[11px] text-zinc-500">Пока нет подписчиков.</div>`;
+        return;
+      }
+
+      container.innerHTML = adminSubscribers.map(user => {
+        const cid = Number(user.id) || 0;
+        const paused = !!user.is_paused;
+        const isAdmin = !!user.is_admin;
+        const role = isAdmin ? 'Создатель' : 'Участник';
+        const badgeClass = paused
+          ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+          : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
+        const badgeText = paused ? 'Paused' : 'Active';
+        return `
+          <div class="p-3 rounded-xl bg-[#09090B] border border-[#22222A] space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <div class="w-6 h-6 rounded-full ${isAdmin ? 'bg-rose-500/15 border border-rose-500/35 text-rose-300' : 'bg-[#16161B] border border-[#22222A] text-zinc-400'} font-display text-[9px] flex items-center justify-center font-bold">
+                  ${isAdmin ? 'A' : 'U'}
+                </div>
+                <div>
+                  <div class="font-num text-xs font-semibold text-zinc-200">${escapeHtml(String(cid))}</div>
+                  <div class="text-[9px] text-zinc-500">${role}${user.joined ? ` • ${escapeHtml(String(user.joined))}` : ''}</div>
+                </div>
+              </div>
+              <span class="px-2 py-0.5 rounded text-[9px] font-num uppercase border ${badgeClass}">${badgeText}</span>
+            </div>
+            <button onclick="toggleAdminUserPause(${cid}, ${paused})" class="w-full py-1.5 rounded-lg text-[10px] font-num uppercase bg-[#16161B] hover:bg-zinc-800 text-zinc-300 border border-[#22222A] transition-colors">
+              ${paused ? 'Возобновить' : 'Поставить на паузу'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
     async function loadAdminFeed(force = false) {
       if (!isAuthorizedAdmin) return;
       const container = document.getElementById('adminFeaturesContainer');
@@ -1341,7 +1360,9 @@
             const cached = JSON.parse(cachedRaw);
             if (cached && cached.data && (Date.now() - cached.ts < 120000)) {
               adminFeatureIdeas = Array.isArray(cached.data.features) ? cached.data.features : (Array.isArray(cached.data.feature_suggestions) ? cached.data.feature_suggestions : []);
+              adminSubscribers = Array.isArray(cached.data.subscribers) ? cached.data.subscribers : [];
               renderAdminFeatures();
+              renderAdminSubscribers();
               return;
             }
           }
@@ -1359,7 +1380,9 @@
             sessionStorage.setItem(ADMIN_FEED_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: parsed }));
           } catch (e) {}
           adminFeatureIdeas = Array.isArray(parsed.features) ? parsed.features : (Array.isArray(parsed.feature_suggestions) ? parsed.feature_suggestions : []);
+          adminSubscribers = Array.isArray(parsed.subscribers) ? parsed.subscribers : [];
           renderAdminFeatures();
+          renderAdminSubscribers();
           return;
         }
       } catch (e) {
@@ -1381,15 +1404,8 @@
       } catch (e) {}
       renderAdminFeatures();
 
-      sendToBot({ action: 'delete_feature', id: idNum }, () => {
-        const cmdUrl = `https://t.me/Shmotzema_bot?text=${encodeURIComponent('/del_idea ' + idNum)}`;
-        if (tg && typeof tg.openTelegramLink === 'function') {
-          tg.openTelegramLink(cmdUrl);
-        } else {
-          window.open(cmdUrl, '_blank');
-        }
-      });
-      showToast(`Удаление идеи #${idNum}...`);
+      sendToBot({ action: 'delete_feature', id: idNum }, 'xd' + idNum);
+      showToast(`Удаляю идею #${idNum}…`);
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
@@ -1738,32 +1754,110 @@
 
     function saveFiltersLocally() {
       if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-      saveState();
       const icon = document.getElementById('saveCheckIcon');
       if (icon) {
         icon.classList.remove('check-animate');
         void icon.offsetWidth;
         icon.classList.add('check-animate');
       }
-      showToast("Настройки сохранены");
+      applyFiltersToBot();
     }
 
-    function canUseSendData() {
-      return Boolean(tg && tg.sendData && !tg.initDataUnsafe?.user?.id && tg.platform && tg.platform !== 'unknown');
+    // --- Мост Mini App -> бот ---------------------------------------------
+    // Telegram.WebApp.sendData работает только для Mini App, открытых из
+    // reply-клавиатуры (src=kb). MenuButton и inline-кнопки sendData не
+    // поддерживают, поэтому для них открываем чат с ботом по deep-link
+    // t.me/<bot>?start=<payload> (payload: 2-64 символа A-Za-z0-9_-).
+    function isKeyboardLaunch() {
+      try {
+        return new URLSearchParams(window.location.search).get('src') === 'kb';
+      } catch (e) {
+        return false;
+      }
     }
 
-    function sendToBot(payload, onMenuButtonFallback) {
-      if (canUseSendData()) {
+    function bytesToB64url(bytes) {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function strToB64url(str) {
+      return bytesToB64url(new TextEncoder().encode(str));
+    }
+
+    function pushMaskBE(target, mask, byteLen) {
+      for (let i = byteLen - 1; i >= 0; i--) {
+        target.push(Number((mask >> BigInt(i * 8)) & 255n));
+      }
+    }
+
+    function buildFiltersCommand(payload) {
+      const brands = Array.isArray(payload.brands) ? payload.brands : [];
+      const sizes = Array.isArray(payload.sizes) ? payload.sizes : [];
+
+      const fullBrandMask = (1n << BigInt(BASE_BRANDS.length)) - 1n;
+      const fullSizeMask = (1n << BigInt(PAYLOAD_SIZES.length)) - 1n;
+
+      let brandMask = 0n;
+      if (brands.length === 0) {
+        brandMask = fullBrandMask;
+      } else if (brands.length === 1 && brands[0] === '__NONE__') {
+        brandMask = 0n;
+      } else {
+        BASE_BRANDS.forEach((b, i) => {
+          if (brands.includes(b)) brandMask |= (1n << BigInt(i));
+        });
+      }
+
+      let sizeMask = 0n;
+      if (sizes.length === 0) {
+        sizeMask = fullSizeMask;
+      } else {
+        PAYLOAD_SIZES.forEach((s, i) => {
+          if (sizes.includes(s)) sizeMask |= (1n << BigInt(i));
+        });
+      }
+
+      const minV = payload.min_price ? Math.min(65534, Math.round(payload.min_price)) : 0xFFFF;
+      const maxV = payload.max_price ? Math.min(65534, Math.round(payload.max_price)) : 0xFFFF;
+
+      const bytes = [minV >> 8 & 255, minV & 255, maxV >> 8 & 255, maxV & 255];
+      pushMaskBE(bytes, brandMask, 11);
+      pushMaskBE(bytes, sizeMask, 3);
+
+      const extras = brands.filter(b => b !== '__NONE__' && !BASE_BRANDS.includes(b));
+      if (extras.length) {
+        const extraBytes = Array.from(new TextEncoder().encode(extras.join('\n')));
+        const withExtras = 'xf' + bytesToB64url(bytes.concat(extraBytes));
+        if (withExtras.length <= 64) return withExtras;
+      }
+      return 'xf' + bytesToB64url(bytes);
+    }
+
+    function openBotStart(payload) {
+      if (!payload || payload.length > 64) return false;
+      const url = `https://t.me/${BOT_USERNAME}?start=${payload}`;
+      if (tg && typeof tg.openTelegramLink === 'function') {
+        tg.openTelegramLink(url);
+      } else {
+        window.open(url, '_blank');
+      }
+      return true;
+    }
+
+    function sendToBot(payload, startCommand) {
+      if (isKeyboardLaunch()) {
         try {
           tg.sendData(JSON.stringify(payload));
           return true;
         } catch (e) {}
       }
-      if (typeof onMenuButtonFallback === 'function') {
-        onMenuButtonFallback();
-      } else {
-        showToast("Откройте через нижнюю кнопку «⚡ SHMOTZEMA • Private Client»");
+      if (startCommand && openBotStart(startCommand)) {
+        showToast("Открыл чат с ботом — нажмите «Запустить»");
+        return false;
       }
+      showToast("Не удалось отправить команду в бота");
       return false;
     }
 
@@ -1780,7 +1874,8 @@
         brands: brandsArray.length === ALL_BRANDS.length ? [] : (brandsArray.length === 0 ? ["__NONE__"] : brandsArray),
         sizes: sizesArray
       };
-      sendToBot(payload);
+      const sentDirectly = sendToBot(payload, buildFiltersCommand(payload));
+      if (sentDirectly) showToast("Настройки сохранены");
     }
 
     function renderFeedCards(mode = 'all') {
@@ -1904,10 +1999,41 @@
       triggerAdminAction('refresh_session', {});
     }
 
-    function triggerAdminAction(action, payload) {
-      if (!isAuthorizedAdmin) return;
+    function triggerAdminAction(action, payload = {}) {
+      if (!isAuthorizedAdmin) return false;
       if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-      sendToBot({ action, ...payload });
+
+      let startCommand = '';
+      let botPayload = { action, ...payload };
+
+      if (action === 'refresh_session') {
+        startCommand = 'xr';
+      } else if (action === 'set_pause') {
+        startCommand = 'x' + (payload.is_paused ? 'p' : 'u') + payload.chat_id;
+        botPayload = { action: 'set_pause', chat_id: payload.chat_id, is_paused: !!payload.is_paused };
+      } else if (action === 'delete_feature') {
+        startCommand = 'xd' + payload.id;
+      } else if (action === 'broadcast') {
+        startCommand = 'xb';
+      } else if (action === 'add_brand') {
+        const catIdx = Math.max(0, BRAND_CATEGORIES.indexOf(payload.category || 'Кастомные'));
+        startCommand = 'xn' + strToB64url(`${payload.brand_name}|${catIdx}`);
+      } else if (action === 'approve_brand') {
+        startCommand = 'xa' + strToB64url(payload.brand_name || '');
+      } else if (action === 'admin_menu') {
+        startCommand = 'xm';
+      }
+
+      return sendToBot(botPayload, startCommand);
+    }
+
+    function toggleAdminUserPause(cid, currentlyPaused) {
+      if (!isAuthorizedAdmin) return;
+      const target = !currentlyPaused;
+      const user = adminSubscribers.find(u => Number(u.id) === Number(cid));
+      if (user) user.is_paused = target;
+      renderAdminSubscribers();
+      triggerAdminAction('set_pause', { chat_id: Number(cid), is_paused: target });
     }
 
     // --- Wishlist ---
@@ -2029,14 +2155,19 @@
       }
       if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
       input.value = '';
-      sendToBot({ action: 'suggest_feature', text: text }, () => {
-        if (tg && tg.openTelegramLink) {
-          tg.openTelegramLink(`https://t.me/Shmotzema_bot?text=${encodeURIComponent('/idea ' + text)}`);
+
+      const ideaCommand = 'xi' + strToB64url(text);
+      if (isKeyboardLaunch() || ideaCommand.length > 64) {
+        if (!isKeyboardLaunch() && tg && tg.openTelegramLink) {
+          tg.openTelegramLink(`https://t.me/${BOT_USERNAME}?text=${encodeURIComponent('/idea ' + text)}`);
           if (tg.close) tg.close();
-        } else {
-          showToast("Откройте через нижнюю кнопку чата для отправки");
+          showToast("Открыл чат с ботом — отправьте сообщение");
+          return;
         }
-      });
+        sendToBot({ action: 'suggest_feature', text: text });
+        return;
+      }
+      sendToBot({ action: 'suggest_feature', text: text }, ideaCommand);
     }
 
     function adminSubmitAddBrand() {
@@ -2068,7 +2199,8 @@
       nameInput.value = '';
 
       if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-      showToast(`«${brandName}» добавлен в радар`);
+      triggerAdminAction('add_brand', { brand_name: brandName, category });
+      showToast(`«${brandName}» добавляю в радар`);
     }
 
     function adminApproveWishlistBrand(brandName) {
@@ -2099,7 +2231,8 @@
       renderWishlist();
 
       if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-      showToast(`«${brandName}» одобрен в радар`);
+      triggerAdminAction('approve_brand', { brand_name: brandName });
+      showToast(`«${brandName}» одобряю в радар`);
     }
 
     function updateBroadcastPreview() {
@@ -2168,12 +2301,17 @@
         btn_url: btnUrl || null
       };
 
-      triggerAdminAction('broadcast', payload);
-      document.getElementById('bcInputText').value = '';
-      document.getElementById('bcPhotoUrl').value = '';
-      document.getElementById('bcBtnText').value = '';
-      document.getElementById('bcBtnUrl').value = '';
-      updateBroadcastPreview();
+      const sentDirectly = triggerAdminAction('broadcast', payload);
+      if (sentDirectly) {
+        document.getElementById('bcInputText').value = '';
+        document.getElementById('bcPhotoUrl').value = '';
+        document.getElementById('bcBtnText').value = '';
+        document.getElementById('bcBtnUrl').value = '';
+        updateBroadcastPreview();
+        showToast("Рассылка отправлена боту");
+      } else {
+        showToast("Открыл конструктор в чате — черновик остался в форме");
+      }
     }
 
     function toggleRoadmapModal(show) {
